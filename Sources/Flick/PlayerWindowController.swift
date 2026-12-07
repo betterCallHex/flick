@@ -20,9 +20,10 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
     init(player: Player, library: Library, videoLayer: VideoLayer) {
         self.player = player
         self.library = library
-        libraryView = LibraryView(library: library)
+        let thumbnails = Thumbnails()
+        libraryView = LibraryView(library: library, thumbnails: thumbnails)
         playerView = PlayerView(videoLayer: videoLayer)
-        chrome = PlayerChrome(player: player, playerView: playerView)
+        chrome = PlayerChrome(player: player, playerView: playerView, thumbnails: thumbnails)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 960, height: 540),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -245,7 +246,8 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
     }
 
     private func render(_ state: PlaybackState) {
-        chrome.render(state, isLibraryShowing: isLibraryShowing)
+        let preview = PixelPreview(loading: state, remembered: state.url.flatMap(library.thumbnail(for:)))
+        chrome.render(state, preview: preview, isLibraryShowing: isLibraryShowing)
         if let url = state.url, !url.isFileURL, let title = state.title, !state.isLoading { window?.title = title }
         if state.hasNewsForLibrary(since: previousState) { library.record(state) }
         if let failure = state.loadFailure, previousState.loadFailure == nil, let url = state.url {

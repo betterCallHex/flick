@@ -41,6 +41,7 @@ enum MpvPropertyValue: Equatable {
 
 enum MpvEvent: Equatable {
     case fileLoaded
+    case playbackRestarted
     case loadFailed
     case streamRefused
     case hook(name: String, id: UInt64)
@@ -140,6 +141,8 @@ final class Mpv {
         switch event.event_id {
         case MPV_EVENT_FILE_LOADED:
             return .fileLoaded
+        case MPV_EVENT_PLAYBACK_RESTART:
+            return .playbackRestarted
         case MPV_EVENT_END_FILE:
             let endFile = event.data.load(as: mpv_event_end_file.self)
             return endFile.reason == MPV_END_FILE_REASON_ERROR ? .loadFailed : nil

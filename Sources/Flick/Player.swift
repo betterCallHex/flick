@@ -12,6 +12,7 @@ struct PlaybackState: Equatable {
     var thumbnail: URL?
     var isLoading = false
     var loadFailure: LoadFailure?
+    var hasStartedPlaying = false
     var isBuffering = false
     var position = 0.0
     var duration = 0.0
@@ -223,6 +224,10 @@ final class Player {
         switch event {
         case .fileLoaded:
             state.isLoading = false
+            onStateChange?(state)
+        case .playbackRestarted:
+            guard !state.hasStartedPlaying else { return }
+            state.hasStartedPlaying = true
             onStateChange?(state)
         case let .hook(name, id):
             if name == "on_load" { applyYtdlInfo() }

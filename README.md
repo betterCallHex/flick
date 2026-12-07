@@ -37,6 +37,10 @@ Everything you play, whether a file or a YouTube, Loom or other link, goes into 
 
 <img src="docs/library.png" width="540" alt="Library window with a Loom link, a YouTube video and a local file">
 
+While a web link loads, its thumbnail shows as blocks that sharpen tile by tile from the bottom up (straight away when the link is already in your library). The sweep speeds up once the site answers and finishes when the first frame is ready, then the video fades in.
+
+<img src="docs/loading.gif" width="480" alt="A YouTube link loading: blocks sharpening from the bottom up, then the video">
+
 ## Speed
 
 `make bench` launches the app on 1080p H.264, 4K HEVC (MKV) and 720p VP9 (WebM) files and measures the time from `open` to the first frame visible on screen. The check fails above 1000 ms.
