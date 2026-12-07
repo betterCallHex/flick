@@ -11,25 +11,29 @@ final class PlayerChrome {
     private let hud = PillLabel(fontSize: 13)
     private let status = PillLabel(fontSize: 13)
     private let titleShade = TitleShade()
+    private let pixelPreview: PixelPreviewView
     private let player: Player
     private let playerView: PlayerView
     private var isVisible = true
     private var hideTimer: Timer?
     private var hudHideTimer: Timer?
 
-    init(player: Player, playerView: PlayerView) {
+    init(player: Player, playerView: PlayerView, thumbnails: Thumbnails) {
         self.player = player
         self.playerView = playerView
+        pixelPreview = PixelPreviewView(thumbnails: thumbnails)
         hud.alphaValue = 0
         status.isHidden = true
         controls.isHidden = true
+        pixelPreview.onShowPixels = { [status] in status.isHidden = true }
         install()
     }
 
-    func render(_ state: PlaybackState, isLibraryShowing: Bool) {
+    func render(_ state: PlaybackState, preview: PixelPreview?, isLibraryShowing: Bool) {
         controls.update(with: state)
         controls.isHidden = state.url == nil || state.isLoading || isLibraryShowing
-        status.isHidden = !(state.isLoading || state.isBuffering) || state.url?.isFileURL == true
+        pixelPreview.show(preview)
+        status.isHidden = !(state.isLoading || state.isBuffering) || state.url?.isFileURL == true || pixelPreview.isShowingPixels
         status.text = state.isLoading ? "Loading \(state.url?.displayHost ?? "video")…" : "Buffering…"
     }
 
@@ -78,13 +82,17 @@ final class PlayerChrome {
     }
 
     private func install() {
-        for overlay in [titleShade, controls, hud, status] as [NSView] {
+        for overlay in [pixelPreview, titleShade, controls, hud, status] as [NSView] {
             overlay.translatesAutoresizingMaskIntoConstraints = false
             playerView.addSubview(overlay)
         }
         let fullWidth = controls.widthAnchor.constraint(equalTo: playerView.widthAnchor, constant: -2 * Self.margin)
         fullWidth.priority = .dragThatCannotResizeWindow
         NSLayoutConstraint.activate([
+            pixelPreview.topAnchor.constraint(equalTo: playerView.topAnchor),
+            pixelPreview.bottomAnchor.constraint(equalTo: playerView.bottomAnchor),
+            pixelPreview.leadingAnchor.constraint(equalTo: playerView.leadingAnchor),
+            pixelPreview.trailingAnchor.constraint(equalTo: playerView.trailingAnchor),
             titleShade.topAnchor.constraint(equalTo: playerView.topAnchor),
             titleShade.leadingAnchor.constraint(equalTo: playerView.leadingAnchor),
             titleShade.trailingAnchor.constraint(equalTo: playerView.trailingAnchor),

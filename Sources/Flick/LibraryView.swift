@@ -9,14 +9,15 @@ final class LibraryView: NSView, NSCollectionViewDataSource, NSCollectionViewDel
     var onAddFiles: (() -> Void)?
     var onAddLink: (() -> Void)?
     private let library: Library
-    private let thumbnails = Thumbnails()
+    private let thumbnails: Thumbnails
     private let collectionView = NSCollectionView()
     private let scrollView = NSScrollView()
     private let header = NSStackView()
     private let emptyState = EmptyStateView()
 
-    init(library: Library) {
+    init(library: Library, thumbnails: Thumbnails) {
         self.library = library
+        self.thumbnails = thumbnails
         super.init(frame: .zero)
         wantsLayer = true
         layer?.backgroundColor = NSColor(white: 0.07, alpha: 1).cgColor
@@ -344,6 +345,10 @@ final class Thumbnails {
 
     func image(for item: LibraryItem, size: NSSize) async -> NSImage? {
         guard let source = item.url.isFileURL ? item.url : item.thumbnail else { return nil }
+        return await image(at: source, size: size)
+    }
+
+    func image(at source: URL, size: NSSize) async -> NSImage? {
         if let cached = cache.object(forKey: source as NSURL) { return cached }
         let image = source.isFileURL ? await frame(of: source, size: size) : await download(source)
         if let image { cache.setObject(image, forKey: source as NSURL) }

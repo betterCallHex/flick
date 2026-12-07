@@ -41,6 +41,11 @@ final class Library {
         }
     }
 
+    func thumbnail(for url: URL) -> URL? {
+        let url = url.libraryKey
+        return items.first { $0.url == url }?.thumbnail
+    }
+
     func notePlayed(_ url: URL) {
         let url = url.libraryKey
         change { items in

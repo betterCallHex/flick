@@ -9,7 +9,7 @@ struct LibraryViewTests {
 
     @Test func showsTheDropHintUntilSomethingIsInTheLibrary() throws {
         let library = try Library(file: temporaryDirectory().appending(path: "library.json"))
-        let view = LibraryView(library: library)
+        let view = LibraryView(library: library, thumbnails: Thumbnails())
         #expect(view.isEmpty)
 
         library.save(loom)
@@ -23,7 +23,7 @@ struct LibraryViewTests {
         library.notePlayed(youtube)
         clock.advance()
         library.save(loom)
-        let view = LibraryView(library: library)
+        let view = LibraryView(library: library, thumbnails: Thumbnails())
         let grid = NSCollectionView()
 
         #expect(view.collectionView(grid, numberOfItemsInSection: 0) == 2)
@@ -33,7 +33,7 @@ struct LibraryViewTests {
     @Test func choosingATilePlaysIt() throws {
         let library = try Library(file: temporaryDirectory().appending(path: "library.json"))
         library.save(loom)
-        let view = LibraryView(library: library)
+        let view = LibraryView(library: library, thumbnails: Thumbnails())
         var played: URL?
         view.onPlay = { played = $0 }
 
@@ -45,7 +45,7 @@ struct LibraryViewTests {
     @Test func pressingATileWithVoiceOverPlaysIt() throws {
         let library = try Library(file: temporaryDirectory().appending(path: "library.json"))
         library.save(loom)
-        let view = LibraryView(library: library)
+        let view = LibraryView(library: library, thumbnails: Thumbnails())
         var played: URL?
         view.onPlay = { played = $0 }
 
@@ -60,7 +60,7 @@ struct LibraryViewTests {
     @Test func removesAnItemFromItsTileMenu() throws {
         let library = try Library(file: temporaryDirectory().appending(path: "library.json"))
         library.save(loom)
-        let view = LibraryView(library: library)
+        let view = LibraryView(library: library, thumbnails: Thumbnails())
         let menu = try #require(try tile(at: 0, of: view).menu)
 
         #expect(menu.items.map(\.title) == ["Play", "Copy Link", "", "Remove from Library"])
@@ -72,7 +72,7 @@ struct LibraryViewTests {
     @Test func offersFinderInsteadOfCopyForAFile() throws {
         let library = try Library(file: temporaryDirectory().appending(path: "library.json"))
         library.save(URL(fileURLWithPath: "/Users/me/Movies/Trip.mkv"))
-        let menu = try #require(try tile(at: 0, of: LibraryView(library: library)).menu)
+        let menu = try #require(try tile(at: 0, of: LibraryView(library: library, thumbnails: Thumbnails())).menu)
 
         #expect(menu.items.map(\.title).contains("Show in Finder"))
     }
@@ -94,7 +94,7 @@ struct LibraryViewTests {
         library.record(PlaybackState(url: youtube, title: "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film", position: 300, duration: 635))
         library.save(loom)
 
-        let image = try OffscreenRender.png(of: LibraryView(library: library), size: NSSize(width: 960, height: 620))
+        let image = try OffscreenRender.png(of: LibraryView(library: library, thumbnails: Thumbnails()), size: NSSize(width: 960, height: 620))
 
         #expect(image.count > 10_000)
         if let directory = ProcessInfo.processInfo.environment["FLICK_SNAPSHOT_DIR"] {

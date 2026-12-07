@@ -4,6 +4,14 @@ import Testing
 
 @Suite(.serialized)
 struct PlayerCommandTests {
+    @Test func notesWhenTheFirstFrameIsReady() async throws {
+        let video = try VideoFixture.shared()
+        let session = try HeadlessSession(watchLater: try temporaryDirectory())
+        session.perform { $0.open(video) }
+        let started = try await session.waitUntil(\.hasStartedPlaying)
+        #expect(!started.isLoading)
+    }
+
     @Test func spaceAtTheEndStartsTheVideoAgain() async throws {
         let session = try await openedSession()
         session.perform { $0.seek(to: 19.9, precise: true) }
