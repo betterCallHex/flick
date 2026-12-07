@@ -32,7 +32,7 @@ final class PlayerChrome {
     func render(_ state: PlaybackState, preview: PixelPreview?, isLibraryShowing: Bool) {
         controls.update(with: state)
         controls.isHidden = state.url == nil || state.isLoading || isLibraryShowing
-        pixelPreview.show(preview)
+        state.loadFailure == nil ? pixelPreview.show(preview) : pixelPreview.abandon()
         status.isHidden = !(state.isLoading || state.isBuffering) || state.url?.isFileURL == true || pixelPreview.isShowingPixels
         status.text = state.isLoading ? "Loading \(state.url?.displayHost ?? "video")…" : "Buffering…"
     }
