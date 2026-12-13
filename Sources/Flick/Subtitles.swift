@@ -30,19 +30,52 @@ struct SubtitleState: Equatable {
 }
 
 struct SubtitleTrack: Equatable {
+    private static let fileExtensions: Set<String> = ["srt", "vtt", "ass", "ssa", "sub", "sup", "idx", "ttml", "srv3", "json3"]
+
     var id: Int
     var language: String?
+    var title: String?
     var isSelected: Bool
+
+    init(id: Int, language: String?, title: String? = nil, isSelected: Bool) {
+        self.id = id
+        self.language = language
+        self.title = title
+        self.isSelected = isSelected
+    }
 
     static func tracks(inTrackList json: String) -> [SubtitleTrack] {
         struct Entry: Decodable {
             var id: Int
             var type: String
             var lang: String?
+            var title: String?
             var selected: Bool?
         }
         guard let data = json.data(using: .utf8), let entries = try? JSONDecoder().decode([Entry].self, from: data) else { return [] }
-        return entries.filter { $0.type == "sub" }.map { SubtitleTrack(id: $0.id, language: $0.lang, isSelected: $0.selected ?? false) }
+        return entries.filter { $0.type == "sub" }.map {
+            SubtitleTrack(id: $0.id, language: $0.lang, title: $0.title, isSelected: $0.selected ?? false)
+        }
+    }
+
+    func name(in locale: Locale = .current) -> String {
+        let languageName = language.flatMap { language in
+            language == "und" ? nil : locale.localizedString(forIdentifier: language) ?? locale.localizedString(forLanguageCode: language)
+        }
+        let title = title.flatMap { title in
+            title.isEmpty || Self.fileExtensions.contains((title as NSString).pathExtension.lowercased()) || Self.fileExtensions.contains(title.lowercased()) ? nil : title
+        }
+        switch (languageName, title) {
+        case let (languageName?, title?): return title.localizedCaseInsensitiveContains(languageName) ? title : "\(languageName) (\(title))"
+        case let (languageName?, nil): return languageName
+        case let (nil, title?): return title
+        case (nil, nil): return "Track \(id)"
+        }
+    }
+
+    var shortName: String {
+        guard let code = language.flatMap(Self.baseLanguage), code != "und" else { return "CC" }
+        return code.uppercased()
     }
 
     static func preferred(among tracks: [SubtitleTrack], languages: [String]) -> SubtitleTrack? {

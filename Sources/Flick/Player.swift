@@ -216,6 +216,11 @@ final class Player {
         mpv.set("sub-visibility", true)
     }
 
+    func selectSubtitle(_ id: Int) {
+        mpv.set("sid", String(id))
+        mpv.set("sub-visibility", true)
+    }
+
     func keepSubtitlesAbove(bottomFraction: Double) {
         mpv.set("sub-pos", 100 * (1 - bottomFraction.clamped(to: 0...0.5)))
     }

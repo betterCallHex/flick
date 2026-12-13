@@ -6,6 +6,7 @@ final class ControlsView: NSView {
     var onToggleSubtitles: (() -> Void)?
     var onScrub: ((_ fraction: Double, _ isFinished: Bool) -> Void)?
     var onPickResolution: ((Int?) -> Void)?
+    var onPickSubtitle: ((Int) -> Void)?
     private(set) var isHovered = false
     var isScrubbing: Bool { scrubber.isDragging }
 
@@ -13,13 +14,15 @@ final class ControlsView: NSView {
     private let playButton = ControlsView.makeButton()
     private let subtitlesButton = ControlsView.makeButton()
     private let fullScreenButton = ControlsView.makeButton()
-    private let qualityMenu = ControlsView.makeQualityMenu()
+    private let subtitleMenu = ControlsView.makeMenu(label: "Subtitle language")
+    private let qualityMenu = ControlsView.makeMenu(label: "Video quality")
     private let elapsedLabel = ControlsView.makeTimeLabel()
     private let remainingLabel = ControlsView.makeTimeLabel()
     private let scrubber = Scrubber()
     private let hoverBubble = PillLabel(fontSize: 11)
     private var duration = 0.0
     private var qualityChoice = QualityChoice()
+    private var subtitleTracks: [SubtitleTrack] = []
     private var trackingArea: NSTrackingArea?
 
     override init(frame: NSRect) {
@@ -58,6 +61,7 @@ final class ControlsView: NSView {
         remainingLabel.stringValue = "-" + remaining.clockText
         scrubber.setProgress(state.progress)
         showQualityChoice(QualityChoice(state))
+        showSubtitleTracks(state.subtitles.tracks)
         subtitlesButton.isHidden = !state.subtitles.hasSubtitles
         let isShowing = state.subtitles.isShowing
         subtitlesButton.image = Self.symbol(
@@ -128,9 +132,28 @@ final class ControlsView: NSView {
         onPickResolution?(item.representedObject as? Int)
     }
 
+    private func showSubtitleTracks(_ tracks: [SubtitleTrack]) {
+        guard tracks != subtitleTracks else { return }
+        subtitleTracks = tracks
+        subtitleMenu.isHidden = tracks.count < 2
+        subtitleMenu.removeAllItems()
+        subtitleMenu.menu?.addItem(withTitle: tracks.first(where: \.isSelected)?.shortName ?? "CC", action: nil, keyEquivalent: "")
+        for track in tracks {
+            let item = NSMenuItem(title: track.name(), action: #selector(subtitlePicked(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = track.id
+            item.state = track.isSelected ? .on : .off
+            subtitleMenu.menu?.addItem(item)
+        }
+    }
+
+    @objc private func subtitlePicked(_ item: NSMenuItem) {
+        onPickSubtitle?(item.tag)
+    }
+
     private func layoutContent() {
         let row = NSStackView(
-            views: [playButton, elapsedLabel, scrubber, remainingLabel, subtitlesButton, qualityMenu, fullScreenButton]
+            views: [playButton, elapsedLabel, scrubber, remainingLabel, subtitlesButton, subtitleMenu, qualityMenu, fullScreenButton]
         )
         row.orientation = .horizontal
         row.spacing = 10
@@ -177,13 +200,13 @@ final class ControlsView: NSView {
         return button
     }
 
-    private static func makeQualityMenu() -> NSPopUpButton {
+    private static func makeMenu(label: String) -> NSPopUpButton {
         let button = NSPopUpButton(frame: .zero, pullsDown: true)
         button.isBordered = false
         button.font = .monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
         button.contentTintColor = .white
         button.isHidden = true
-        button.setAccessibilityLabel("Video quality")
+        button.setAccessibilityLabel(label)
         button.setContentHuggingPriority(.required, for: .horizontal)
         button.setContentCompressionResistancePriority(.required, for: .horizontal)
         return button

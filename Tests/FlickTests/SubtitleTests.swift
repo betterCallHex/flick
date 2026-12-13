@@ -11,6 +11,25 @@ struct SubtitleTrackTests {
         ])
     }
 
+    @Test(arguments: [
+        ("fr", nil, "French"),
+        ("eng", "SDH", "English (SDH)"),
+        ("en", "English", "English"),
+        ("en-orig", "English (Original)", "English (Original)"),
+        ("ar", "ar.srt", "Arabic"),
+        ("und", nil, "Track 3"),
+        (nil, "Commentary", "Commentary"),
+    ] as [(String?, String?, String)])
+    func namesATrackByItsLanguageAndTitle(language: String?, title: String?, name: String) {
+        let track = SubtitleTrack(id: 3, language: language, title: title, isSelected: false)
+        #expect(track.name(in: Locale(identifier: "en_US")) == name)
+    }
+
+    @Test func shortNameIsTheLanguageCode() {
+        #expect(SubtitleTrack(id: 1, language: "pt-BR", isSelected: false).shortName == "PT")
+        #expect(SubtitleTrack(id: 1, language: nil, isSelected: false).shortName == "CC")
+    }
+
     @Test func picksTheTrackInTheReadersLanguage() {
         let tracks = [SubtitleTrack(id: 1, language: "de", isSelected: false), SubtitleTrack(id: 2, language: "eng", isSelected: false)]
         #expect(SubtitleTrack.preferred(among: tracks, languages: ["en-GB", "de"])?.id == 2)
@@ -50,6 +69,18 @@ struct SubtitleToggleTests {
         try await session.waitUntil(\.subtitles.isShowing)
     }
 
+    @Test func switchesToAnotherLanguage() async throws {
+        let session = try HeadlessSession(watchLater: try temporaryDirectory())
+        try await session.open(try SubtitledVideoFixture.make(languages: ["en", "ar"]))
+        session.perform { $0.mpv.set("sub-visibility", false) }
+        let hidden = try await session.waitUntil { $0.subtitles.tracks.count == 2 && !$0.subtitles.isVisible }
+        let arabic = try #require(hidden.subtitles.tracks.first { $0.language == "ar" })
+
+        session.perform { $0.selectSubtitle(arabic.id) }
+        let showing = try await session.waitUntil(\.subtitles.isShowing)
+        #expect(showing.subtitles.tracks.first(where: \.isSelected)?.language == "ar")
+    }
+
     @Test func startsHiddenWhenTheReaderTurnedSubtitlesOff() async throws {
         let options = Player.options(watchLaterDirectory: try temporaryDirectory(), volume: 0, showsSubtitles: false)
         let session = try HeadlessSession(options: options)
@@ -72,11 +103,13 @@ struct SubtitleToggleTests {
 }
 
 enum SubtitledVideoFixture {
-    static func make() throws -> URL {
+    static func make(languages: [String] = []) throws -> URL {
         let directory = try temporaryDirectory()
         let video = directory.appendingPathComponent("clip.mp4")
         try FileManager.default.copyItem(at: try VideoFixture.shared(), to: video)
-        try "1\n00:00:00,000 --> 00:00:19,000\nHello\n".write(to: directory.appendingPathComponent("clip.srt"), atomically: true, encoding: .utf8)
+        for name in languages.isEmpty ? ["clip.srt"] : languages.map { "clip.\($0).srt" } {
+            try "1\n00:00:00,000 --> 00:00:19,000\nHello\n".write(to: directory.appendingPathComponent(name), atomically: true, encoding: .utf8)
+        }
         return video
     }
 }
