@@ -216,6 +216,11 @@ final class Player {
         mpv.set("sub-visibility", true)
     }
 
+    func selectSubtitle(_ id: Int) {
+        mpv.set("sid", String(id))
+        mpv.set("sub-visibility", true)
+    }
+
     func keepSubtitlesAbove(bottomFraction: Double) {
         mpv.set("sub-pos", 100 * (1 - bottomFraction.clamped(to: 0...0.5)))
     }
@@ -296,6 +301,9 @@ final class Player {
         state.quality.resolutions = info.resolutions
         state.thumbnail = info.thumbnail
         onStateChange?(state)
+        for subtitle in info.subtitlesLeftOut {
+            mpv.command("sub-add", subtitle.mpvTarget, "auto", subtitle.title, subtitle.language)
+        }
         guard let cookie = info.signedSegmentCookie else { return }
         mpv.command("change-list", "file-local-options/http-header-fields", "append", "Cookie: \(cookie)")
     }

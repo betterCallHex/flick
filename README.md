@@ -133,7 +133,9 @@ Videos inside apps that offer no file, such as Telegram, can't reach this page. 
 | ⌘V, drop a link | Play a web video |
 | ⇧⌘O | Open URL… |
 
-Controls, title bar and cursor fade out after 2 s of playback without mouse movement. Every file resumes where you left it, unless you were in its first or last 5 seconds. Subtitles next to the video (fuzzy name match) load automatically. C turns subtitles on or off for local files and web links alike, and Flick remembers the choice. Turning them on when a video has subtitles but none selected (YouTube's usually) picks the track in your system language, else the first one. Web links bring captions in your system languages plus English, including YouTube's auto-generated ones; the captions button only appears when the video has some. Subtitles move up above the control bar while it is showing.
+Controls, title bar and cursor fade out after 2 s of playback without mouse movement. Every file resumes where you left it, unless you were in its first or last 5 seconds. Subtitles next to the video (fuzzy name match) load automatically. C turns subtitles on or off for local files and web links alike, and Flick remembers the choice. Turning them on when a video has subtitles but none selected (YouTube's usually) picks the track in your system language, else the first one. Web links bring every language the site has captions in (YouTube, X, Vimeo, Loom…; Twitch and Instagram offer none), plus YouTube's auto-generated captions in your system languages and English; the captions button only appears when the video has some. When a video has subtitles in more than one language, the language next to the captions button (for example **EN**) opens a menu of them, named like *French* or *English (SDH)*; pick one to switch to it. Subtitles move up above the control bar while it is showing.
+
+<img src="docs/subtitles.png" width="540" alt="Control bar with the captions button and the EN subtitle language menu">
 
 ## Layout
 

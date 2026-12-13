@@ -174,6 +174,12 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
         chrome.showHud(wasShowing ? "Subtitles Off" : "Subtitles On")
     }
 
+    private func pickSubtitle(_ id: Int) {
+        player.selectSubtitle(id)
+        guard let track = player.state.subtitles.tracks.first(where: { $0.id == id }) else { return }
+        chrome.showHud(track.name())
+    }
+
     @objc func paste(_ sender: Any?) {
         guard let url = Self.playableURL(on: NSPasteboard.general) else {
             chrome.showHud("Copy a video link or file first", seconds: Self.messageSeconds)
@@ -239,6 +245,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
         chrome.controls.onToggleSubtitles = { [weak self] in self?.toggleSubtitles(nil) }
         chrome.controls.onScrub = { [weak self] fraction, isFinished in self?.scrub(to: fraction, isFinished: isFinished) }
         chrome.controls.onPickResolution = { [weak self] resolution in self?.player.limitResolution(to: resolution) }
+        chrome.controls.onPickSubtitle = { [weak self] id in self?.pickSubtitle(id) }
     }
 
     private func bindPlayer() {
