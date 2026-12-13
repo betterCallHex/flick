@@ -301,6 +301,9 @@ final class Player {
         state.quality.resolutions = info.resolutions
         state.thumbnail = info.thumbnail
         onStateChange?(state)
+        for subtitle in info.subtitlesLeftOut {
+            mpv.command("sub-add", subtitle.mpvTarget, "auto", subtitle.title, subtitle.language)
+        }
         guard let cookie = info.signedSegmentCookie else { return }
         mpv.command("change-list", "file-local-options/http-header-fields", "append", "Cookie: \(cookie)")
     }

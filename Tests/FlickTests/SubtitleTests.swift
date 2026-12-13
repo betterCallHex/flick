@@ -40,6 +40,28 @@ struct SubtitleTrackTests {
         #expect(SubtitleTrack.preferred(among: tracks, languages: ["fr"])?.id == 1)
     }
 
+    @Test func addsTheSitesOwnSubtitlesThatYtdlLeftOut() throws {
+        let json = #"""
+        {"requested_subtitles": {"en": {"ext": "vtt", "url": "https://s/en.vtt"}},
+         "subtitles": {
+           "en": [{"ext": "vtt", "url": "https://s/en.vtt"}],
+           "ar": [{"ext": "json3", "url": "https://s/ar.json3"}, {"ext": "vtt", "url": "https://s/ar.vtt", "name": "Arabic"}, {"ext": "srv3", "url": "https://s/ar.srv3"}],
+           "fr": [{"ext": "srt", "url": "https://s/fr.srt"}],
+           "es": [{"ext": "vtt", "url": "https://s/es.m3u8", "protocol": "m3u8_native"}],
+           "de": [{"ext": "json3", "url": "https://s/de.json3"}],
+           "ja": [{"ext": "vtt", "url": "file:///etc/passwd"}],
+           "live_chat": [{"ext": "json", "url": "https://s/chat"}]
+         }}
+        """#
+        let subtitles = try #require(YtdlInfo(json: json)).subtitlesLeftOut
+        #expect(subtitles == [
+            WebSubtitle(language: "ar", title: "Arabic", codec: "webvtt", url: "https://s/ar.vtt"),
+            WebSubtitle(language: "es", title: "vtt", codec: "webvtt", url: "https://s/es.m3u8"),
+            WebSubtitle(language: "fr", title: "srt", codec: "subrip", url: "https://s/fr.srt"),
+        ])
+        #expect(subtitles[0].mpvTarget == "edl://!no_clip;!delay_open,media_type=sub,codec=webvtt;%16%https://s/ar.vtt")
+    }
+
     @Test func asksYtdlForCaptionsInTheReadersLanguagesAndTheSpokenOne() {
         #expect(WebSubtitles.ytdlRawOptions(languages: ["fr-CA", "fr-FR", "en-US"]) == "sub-langs=[fr,en,.*-orig],write-auto-subs=")
     }
@@ -99,6 +121,20 @@ struct SubtitleToggleTests {
             return try await session.waitUntil(\.subtitles.isShowing)
         }
         #expect(showing.subtitles.tracks.first(where: \.isSelected)?.language?.hasPrefix("en") == true)
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["FLICK_NETWORK_TESTS"] != nil))
+    func showsEveryLanguageAYouTubeVideoWasSubtitledIn() async throws {
+        let showing = try await retryingWhenYouTubeRefusesAStream {
+            let session = try HeadlessSession(watchLater: try temporaryDirectory())
+            let playing = try await session.open(URL(string: "https://www.youtube.com/watch?v=iG9CE55wbtY")!, timeout: .seconds(45))
+            let arabic = try #require(playing.subtitles.tracks.first { $0.language == "ar" })
+
+            session.perform { $0.selectSubtitle(arabic.id) }
+            return try await session.waitUntil(\.subtitles.isShowing)
+        }
+        #expect(showing.subtitles.tracks.count > 50)
+        #expect(showing.subtitles.tracks.first(where: \.isSelected)?.language == "ar")
     }
 }
 

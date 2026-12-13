@@ -31,6 +31,7 @@ struct YtdlInfo {
     let title: String?
     let duration: Double?
     let thumbnail: URL?
+    let subtitlesLeftOut: [WebSubtitle]
     private let formats: [[String: Any]]
 
     init?(subprocessResult: String) {
@@ -43,6 +44,10 @@ struct YtdlInfo {
         title = info["title"] as? String
         duration = info["duration"] as? Double
         thumbnail = (info["thumbnail"] as? String).flatMap(URL.init(webVideoString:))
+        subtitlesLeftOut = WebSubtitle.leftOut(
+            subtitles: info["subtitles"] as? [String: [[String: Any]]] ?? [:],
+            requested: Set((info["requested_subtitles"] as? [String: Any] ?? [:]).keys)
+        )
         formats = (info["requested_formats"] as? [[String: Any]] ?? []) + (info["formats"] as? [[String: Any]] ?? [])
     }
 

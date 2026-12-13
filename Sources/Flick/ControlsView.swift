@@ -138,8 +138,9 @@ final class ControlsView: NSView {
         subtitleMenu.isHidden = tracks.count < 2
         subtitleMenu.removeAllItems()
         subtitleMenu.menu?.addItem(withTitle: tracks.first(where: \.isSelected)?.shortName ?? "CC", action: nil, keyEquivalent: "")
-        for track in tracks {
-            let item = NSMenuItem(title: track.name(), action: #selector(subtitlePicked(_:)), keyEquivalent: "")
+        let named = tracks.map { (track: $0, name: $0.name()) }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        for (track, name) in named {
+            let item = NSMenuItem(title: name, action: #selector(subtitlePicked(_:)), keyEquivalent: "")
             item.target = self
             item.tag = track.id
             item.state = track.isSelected ? .on : .off
