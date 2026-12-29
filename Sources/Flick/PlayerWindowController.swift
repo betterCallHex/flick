@@ -8,18 +8,30 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
     let lookup = WebVideoLookup.installed
     let libraryView: LibraryView
     let chrome: PlayerChrome
-    private let playerView: PlayerView
-    private let windowFit: WindowFit
+    let playerView: PlayerView
+    let windowFit: WindowFit
+    let snapshotsDirectory: URL
+    private let mediaKeys: MediaKeys?
+    private let displaySleepBlocker = DisplaySleepBlocker()
     private var previousState = PlaybackState()
     private var phoneUpload: PhoneUpload?
 
     var onReveal: (() -> Void)?
 
+    var queue = PlayQueue() {
+        didSet {
+            player.setLoopsFile(queue.loopsCurrentItem)
+            chrome.controls.show(queue)
+        }
+    }
+
     var hasFile: Bool { player.state.url != nil }
 
-    init(player: Player, library: Library, videoLayer: VideoLayer) {
+    init(player: Player, library: Library, videoLayer: VideoLayer, snapshotsDirectory: URL, mediaKeys: MediaKeys?) {
         self.player = player
         self.library = library
+        self.snapshotsDirectory = snapshotsDirectory
+        self.mediaKeys = mediaKeys
         let thumbnails = Thumbnails()
         libraryView = LibraryView(library: library, thumbnails: thumbnails)
         playerView = PlayerView(videoLayer: videoLayer)
@@ -42,11 +54,11 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
         fatalError("PlayerWindowController is created in code only")
     }
 
-    func open(_ url: URL) {
+    func playQueued(_ url: URL) {
         guard let window else { return }
         library.record(player.state)
         library.notePlayed(url)
-        libraryView.isHidden = true
+        hideLibrary()
         guard url.libraryKey != player.state.url?.libraryKey || player.state.loadFailure != nil else {
             resumeFromLibrary()
             return
@@ -62,7 +74,8 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
     func play(_ upload: PhoneUpload) {
         guard let window else { return }
         library.record(player.state)
-        libraryView.isHidden = true
+        hideLibrary()
+        queue = PlayQueue(repeatMode: queue.repeatMode)
         discardPhoneUpload()
         phoneUpload = upload
         player.open(upload.file, streamingFrom: upload.streamTarget)
@@ -174,6 +187,10 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
         chrome.showHud(wasShowing ? "Subtitles Off" : "Subtitles On")
     }
 
+    @objc func pickSubtitleTrack(_ sender: NSMenuItem) {
+        pickSubtitle(sender.tag)
+    }
+
     private func pickSubtitle(_ id: Int) {
         player.selectSubtitle(id)
         guard let track = player.state.subtitles.tracks.first(where: { $0.id == id }) else { return }
@@ -181,24 +198,54 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
     }
 
     @objc func paste(_ sender: Any?) {
-        guard let url = Self.playableURL(on: NSPasteboard.general) else {
+        let urls = Self.playableURLs(on: NSPasteboard.general)
+        guard !urls.isEmpty else {
             chrome.showHud("Copy a video link or file first", seconds: Self.messageSeconds)
             return
         }
-        open(url)
+        open(urls)
     }
 
-    static func playableURL(on pasteboard: NSPasteboard) -> URL? {
+    static func playableURLs(on pasteboard: NSPasteboard) -> [URL] {
         let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
-        if let file = pasteboard.readObjects(forClasses: [NSURL.self], options: options)?.first as? URL { return file }
-        if let link = pasteboard.readObjects(forClasses: [NSURL.self])?.first as? URL, let web = URL(webVideoString: link.absoluteString) { return web }
-        return pasteboard.string(forType: .string).flatMap(URL.init(webVideoString:))
+        if let files = pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL], !files.isEmpty { return files }
+        let links = (pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL] ?? []).compactMap { URL(webVideoString: $0.absoluteString) }
+        guard links.isEmpty else { return links }
+        return pasteboard.string(forType: .string).flatMap(URL.init(webVideoString:)).map { [$0] } ?? []
+    }
+
+    @objc func playRecent(_ sender: NSMenuItem) {
+        guard let url = sender.representedObject as? URL else { return }
+        open([url])
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
-        case #selector(paste(_:)), #selector(toggleLibrary(_:)), #selector(addFilesToLibrary(_:)), #selector(addLinkToLibrary(_:)):
+        case #selector(paste(_:)), #selector(playRecent(_:)), #selector(toggleLibrary(_:)),
+             #selector(addFilesToLibrary(_:)), #selector(addLinkToLibrary(_:)):
             return true
+        case #selector(playNext(_:)):
+            return queue.next != nil
+        case #selector(playPrevious(_:)):
+            return queue.previous != nil
+        case #selector(toggleRepeatOne(_:)):
+            menuItem.state = queue.repeatMode == .one ? .on : .off
+            return true
+        case #selector(toggleRepeatAll(_:)):
+            menuItem.state = queue.repeatMode == .all ? .on : .off
+            return true
+        case #selector(toggleFloating(_:)):
+            menuItem.state = isFloating ? .on : .off
+            return true
+        case #selector(skipToNextChapter(_:)), #selector(skipToPreviousChapter(_:)):
+            return hasFile && !isLibraryShowing && !player.state.chapters.isEmpty
+        case #selector(shiftSubtitles(_:)):
+            return hasFile && !isLibraryShowing && player.state.subtitles.isShowing
+        case #selector(pickAspectRatio(_:)):
+            menuItem.state = menuItem.title == player.state.aspectRatio.rawValue ? .on : .off
+            return hasFile && !isLibraryShowing
+        case #selector(resizeVideo(_:)):
+            return hasFile && !isLibraryShowing && !isFullScreen
         case #selector(toggleSubtitles(_:)):
             menuItem.state = player.state.subtitles.isShowing ? .on : .off
             return player.state.subtitles.hasSubtitles
@@ -241,6 +288,10 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
     private func bindChrome() {
         chrome.onIdle = { [weak self] in self?.hideChromeIfIdle() }
         chrome.controls.onTogglePause = { [weak self] in self?.togglePlayback(nil) }
+        chrome.controls.onPlayPrevious = { [weak self] in self?.playPrevious(nil) }
+        chrome.controls.onPlayNext = { [weak self] in self?.playNext(nil) }
+        chrome.controls.volumeControl.onToggleMute = { [weak self] in self?.toggleMute(nil) }
+        chrome.controls.volumeControl.onSetVolume = { [weak self] volume in self?.player.setVolume(volume) }
         chrome.controls.onToggleFullScreen = { [weak self] in self?.window?.toggleFullScreen(nil) }
         chrome.controls.onToggleSubtitles = { [weak self] in self?.toggleSubtitles(nil) }
         chrome.controls.onScrub = { [weak self] fraction, isFinished in self?.scrub(to: fraction, isFinished: isFinished) }
@@ -250,6 +301,18 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
 
     private func bindPlayer() {
         player.onStateChange = { [weak self] state in self?.render(state) }
+        mediaKeys?.onPlay = { [weak self] in self?.setPlaying(true) }
+        mediaKeys?.onPause = { [weak self] in self?.setPlaying(false) }
+        mediaKeys?.onNext = { [weak self] in self?.playNext(nil) }
+        mediaKeys?.onPrevious = { [weak self] in self?.playPrevious(nil) }
+        mediaKeys?.onSeek = { [weak self] seconds in self?.player.seek(to: seconds, precise: true) }
+    }
+
+    func setPlaying(_ plays: Bool) {
+        let isRunning = !player.state.isPaused && !player.state.isAtEnd
+        guard hasFile, plays != isRunning else { return }
+        guard !isLibraryShowing else { return resumeFromLibrary() }
+        togglePlayback(nil)
     }
 
     private func render(_ state: PlaybackState) {
@@ -266,7 +329,11 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSMenu
         if isPlaying != wasPlaying {
             isPlaying ? chrome.scheduleHide() : chrome.setVisible(true)
         }
+        displaySleepBlocker.update(isPlaying: state.isPlaying)
+        mediaKeys?.update(NowPlaying(state), queue: queue)
+        let hasJustEnded = state.isAtEnd && !previousState.isAtEnd && !state.isLoading
         previousState = state
+        if hasJustEnded { playNextAfterEnd() }
     }
 
     private func showLoadFailure(_ failure: LoadFailure, for url: URL) {

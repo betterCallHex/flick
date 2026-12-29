@@ -24,6 +24,9 @@ struct PlaybackState: Equatable {
     var shape = VideoShape()
     var quality = VideoQuality()
     var subtitles = SubtitleState()
+    var audioTracks: [MediaTrack] = []
+    var chapters: [Chapter] = []
+    var aspectRatio = AspectRatio.original
 
     static let observedProperties: [MpvProperty] = [
         MpvProperty("time-pos", MPV_FORMAT_DOUBLE),
@@ -35,10 +38,13 @@ struct PlaybackState: Equatable {
         MpvProperty("mute", MPV_FORMAT_FLAG),
         MpvProperty("paused-for-cache", MPV_FORMAT_FLAG),
         MpvProperty("media-title", MPV_FORMAT_STRING),
-    ] + VideoShape.observedProperties + SubtitleState.observedProperties
+        MpvProperty("chapter-list", MPV_FORMAT_STRING),
+        MpvProperty("track-list", MPV_FORMAT_STRING),
+        MpvProperty("sub-visibility", MPV_FORMAT_FLAG),
+    ] + VideoShape.observedProperties
 
     func startingNewFile(_ url: URL) -> PlaybackState {
-        var next = PlaybackState(url: url, isLoading: true, volume: volume, isMuted: isMuted)
+        var next = PlaybackState(url: url, isLoading: true, volume: volume, isMuted: isMuted, speed: speed)
         next.shape = shape
         next.quality = quality.forNextFile()
         next.subtitles = subtitles.forNextFile()
@@ -57,8 +63,17 @@ struct PlaybackState: Equatable {
         case let ("mute", .flag(newIsMuted)): isMuted = newIsMuted
         case let ("paused-for-cache", .flag(newIsBuffering)): isBuffering = newIsBuffering
         case let ("media-title", .string(newTitle)): title = newTitle
-        default: subtitles.apply(value, to: name)
+        case let ("chapter-list", .string(json)): chapters = Chapter.chapters(inChapterList: json)
+        case let ("track-list", .string(json)):
+            audioTracks = MediaTrack.tracks(.audio, inTrackList: json)
+            subtitles.tracks = MediaTrack.tracks(.subtitle, inTrackList: json)
+        case let ("sub-visibility", .flag(newIsVisible)): subtitles.isVisible = newIsVisible
+        default: break
         }
+    }
+
+    var isPlaying: Bool {
+        hasStartedPlaying && !isPaused && !isAtEnd && !isLoading && loadFailure == nil
     }
 
     var progress: Double {
@@ -71,6 +86,29 @@ struct PlaybackState: Equatable {
         guard !isAtEnd, position >= resumeFloorSeconds else { return false }
         return duration <= 0 || position < duration - creditsMarginSeconds
     }
+}
+
+enum SyncedStream {
+    case audio
+    case subtitles
+
+    var delayProperty: String {
+        switch self {
+        case .audio: "audio-delay"
+        case .subtitles: "sub-delay"
+        }
+    }
+}
+
+enum AspectRatio: String, CaseIterable {
+    case original = "Original"
+    case wide = "16:9"
+    case standard = "4:3"
+    case laptop = "16:10"
+    case cinema = "2.35:1"
+    case square = "1:1"
+
+    var mpvValue: String { self == .original ? "no" : rawValue }
 }
 
 final class Player {
@@ -114,8 +152,7 @@ final class Player {
             ("sub-visibility", showsSubtitles ? "yes" : "no"),
             ("resume-playback", "yes"),
             ("watch-later-dir", watchLaterDirectory.path),
-            ("watch-later-options", "start,aid,sid,sub-delay,audio-delay"),
-            ("volume-max", "100"),
+            ("watch-later-options", "start,aid,sid,sub-delay,audio-delay"),            ("volume-max", "100"),
             ("volume", String(volume)),
             ("mute", isMuted ? "yes" : "no"),
         ]
@@ -136,11 +173,18 @@ final class Player {
 
     func open(_ url: URL, streamingFrom stream: String? = nil) {
         saveResumePoint()
+        resetPerFileAdjustments()
         streamTarget = stream
         state = state.startingNewFile(url)
         onStateChange?(state)
         refusedStreamReloadsLeft = 1
         load(url, retriesLeft: 1)
+    }
+
+    private func resetPerFileAdjustments() {
+        mpv.set(SyncedStream.audio.delayProperty, 0.0)
+        mpv.set(SyncedStream.subtitles.delayProperty, 0.0)
+        mpv.set("video-aspect-override", AspectRatio.original.mpvValue)
     }
 
     func limitResolution(to maxResolution: Int?) {
@@ -200,6 +244,40 @@ final class Player {
         if delta > 0, state.isMuted { mpv.set("mute", false) }
     }
 
+    func setVolume(_ volume: Double) {
+        mpv.set("volume", volume.clamped(to: 0...100))
+        if state.isMuted { mpv.set("mute", false) }
+    }
+
+    func setLoopsFile(_ loops: Bool) {
+        mpv.set("loop-file", loops ? "inf" : "no")
+    }
+
+    func selectAudioTrack(_ id: Int) {
+        mpv.set("aid", String(id))
+    }
+
+    func skipChapter(forward: Bool) {
+        mpv.command("add", "chapter", forward ? "1" : "-1")
+    }
+
+    func delay(_ stream: SyncedStream, byMilliseconds milliseconds: Int) -> Int {
+        let current = Int(((mpv.double(stream.delayProperty) ?? 0) * 1000).rounded())
+        let delayed = current + milliseconds
+        mpv.set(stream.delayProperty, Double(delayed) / 1000)
+        return delayed
+    }
+
+    func setAspectRatio(_ aspectRatio: AspectRatio) {
+        mpv.set("video-aspect-override", aspectRatio.mpvValue)
+        state.aspectRatio = aspectRatio
+        onStateChange?(state)
+    }
+
+    func saveSnapshot(to file: URL) async -> Bool {
+        await Task.detached { [mpv] in mpv.command("screenshot-to-file", file.path, "subtitles") >= 0 }.value
+    }
+
     func toggleMute() {
         mpv.set("mute", !state.isMuted)
     }
@@ -210,7 +288,7 @@ final class Player {
             return
         }
         if !state.subtitles.tracks.contains(where: \.isSelected),
-           let track = SubtitleTrack.preferred(among: state.subtitles.tracks, languages: preferredLanguages) {
+           let track = MediaTrack.preferred(among: state.subtitles.tracks, languages: preferredLanguages) {
             mpv.set("sid", String(track.id))
         }
         mpv.set("sub-visibility", true)
@@ -219,6 +297,12 @@ final class Player {
     func selectSubtitle(_ id: Int) {
         mpv.set("sid", String(id))
         mpv.set("sub-visibility", true)
+    }
+
+    func addSubtitles(from file: URL) -> Bool {
+        guard mpv.command("sub-add", file.path, "select") >= 0 else { return false }
+        mpv.set("sub-visibility", true)
+        return true
     }
 
     func keepSubtitlesAbove(bottomFraction: Double) {

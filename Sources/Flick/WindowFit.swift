@@ -29,6 +29,13 @@ final class WindowFit {
         fit(to: size)
     }
 
+    func resize(_ videoSize: CGSize, to size: VideoSize) {
+        guard let window, let screen = window.screen ?? NSScreen.main else { return }
+        let center = CGPoint(x: window.frame.midX, y: window.frame.midY)
+        let frame = NSRect(video: videoSize, at: size, minimum: window.minSize, centeredAt: center, within: screen.visibleFrame)
+        window.setFrame(frame, display: true, animate: true)
+    }
+
     func showIfWaiting() {
         guard isWaitingToShow, let window else { return }
         isWaitingToShow = false
@@ -49,6 +56,22 @@ final class WindowFit {
     }
 }
 
+enum VideoSize: Int {
+    case half
+    case normal
+    case double
+    case fitScreen
+
+    var scale: Double? {
+        switch self {
+        case .half: 0.5
+        case .normal: 1
+        case .double: 2
+        case .fitScreen: nil
+        }
+    }
+}
+
 extension NSRect {
     init(fittingVideo videoSize: CGSize, centeredAt center: CGPoint, within visible: NSRect) {
         let screenShare = 0.85
@@ -56,6 +79,17 @@ extension NSRect {
         let maximum = CGSize(width: visible.width * screenShare, height: visible.height * screenShare)
         let growTiny = max(1, minimumWidth / videoSize.width)
         let scale = min(growTiny, maximum.width / videoSize.width, maximum.height / videoSize.height)
+        self.init(video: videoSize, scaledBy: scale, centeredAt: center, within: visible)
+    }
+
+    init(video videoSize: CGSize, at size: VideoSize, minimum: CGSize, centeredAt center: CGPoint, within visible: NSRect) {
+        let largest = min(visible.width / videoSize.width, visible.height / videoSize.height)
+        let smallest = max(minimum.width / videoSize.width, minimum.height / videoSize.height)
+        let scale = min(max(size.scale ?? largest, smallest), largest)
+        self.init(video: videoSize, scaledBy: scale, centeredAt: center, within: visible)
+    }
+
+    private init(video videoSize: CGSize, scaledBy scale: Double, centeredAt center: CGPoint, within visible: NSRect) {
         let size = CGSize(width: (videoSize.width * scale).rounded(), height: (videoSize.height * scale).rounded())
         let x = (center.x - size.width / 2).clamped(to: visible.minX...max(visible.minX, visible.maxX - size.width))
         let y = (center.y - size.height / 2).clamped(to: visible.minY...max(visible.minY, visible.maxY - size.height))

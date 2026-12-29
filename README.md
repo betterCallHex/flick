@@ -33,7 +33,13 @@ xattr -dr com.apple.quarantine /Applications/Flick.app && open /Applications/Fli
 
 ## Library
 
-Everything you play, whether a file or a YouTube, Loom or other link, goes into the library with its title, thumbnail and how far you got. Open Flick without a video to see it, or press ⌘L while watching (⌘L or Esc takes you back). **Add Link…** and **Add Files…** save things to watch later without playing them. Right-click an item to remove it, copy its link or show the file in Finder. The library is stored in `~/Library/Application Support/Flick/library.json`.
+Everything you play, whether a file or a YouTube, Loom or other link, goes into the library with its title, thumbnail and how far you got. Open Flick without a video to see it, or press ⌘L while watching (⌘L or Esc takes you back). **Add Link…** and **Add Files…** save things to watch later without playing them. Right-click an item to remove it, copy its link or show the file in Finder.
+
+Click an item to play it. To select items instead, press ⌘A for all of them, ⌘-click or ⇧-click, use the arrow keys, or drag a box around them. Then Return plays the selection one after another, Delete removes it (⌘Z brings it back), ⌘C copies its links or files, and Esc clears it. The right-click menu acts on the whole selection.
+
+<img src="docs/library-selection.png" width="540" alt="Library with two of three items selected">
+
+The library is stored in `~/Library/Application Support/Flick/library.json`.
 
 <img src="docs/library.png" width="540" alt="Library window with a Loom link, a YouTube video and a local file">
 
@@ -121,17 +127,30 @@ Videos inside apps that offer no file, such as Telegram, can't reach this page. 
 | ← / → | Back / forward 5 s |
 | ⇧← / ⇧→ | Back / forward 30 s |
 | ⌥← / ⌥→ | Back / forward 1 s |
+| ⌘J | Jump to a time |
+| ⌘← / ⌘→ | Previous / next video |
+| ⇧⌘← / ⇧⌘→ | Previous / next chapter |
+| ⌘R / ⇧⌘R | Repeat one / repeat all |
 | , / . | Previous / next frame |
-| ↑ / ↓ | Volume |
-| M | Mute |
+| ↑ / ↓, volume slider | Volume |
+| M, speaker button | Mute |
+| J / K | Audio 50 ms earlier / later |
 | C, captions button | Subtitles on / off |
+| G / H | Subtitles 50 ms earlier / later |
+| ⌘0 / ⌘1 / ⌘2 / ⌘3 | Half, normal, double size, fit to screen |
+| ⇧⌘S | Save the frame as a PNG in Pictures |
 | [ / ] / \\ | Slower / faster / normal speed |
 | Two-finger swipe left / right | Seek |
 | Two-finger swipe up / down | Volume |
 | Drag the window anywhere | Move it |
-| Drop a file on the window or Dock icon | Open it |
+| Drop files on the window or Dock icon | Play them one after another |
+| Drop a subtitle file on the window | Add it to the video |
 | ⌘V, drop a link | Play a web video |
 | ⇧⌘O | Open URL… |
+
+<img src="docs/player.png" width="540" alt="Control bar with previous, pause and next buttons and the volume slider">
+
+The menus also have Open Recent, Chapters, Audio Track, Subtitle Track, Add Subtitle File…, Aspect Ratio and Float on Top. Sync and aspect ratio changes last until the video ends; sync comes back with a video you resume. The keyboard's media keys and Control Center work, and the display stays awake while a video plays.
 
 Controls, title bar and cursor fade out after 2 s of playback without mouse movement. Every file resumes where you left it, unless you were in its first or last 5 seconds. Subtitles next to the video (fuzzy name match) load automatically. C turns subtitles on or off for local files and web links alike, and Flick remembers the choice. Turning them on when a video has subtitles but none selected (YouTube's usually) picks the track in your system language, else the first one. Web links bring every language the site has captions in (YouTube, X, Vimeo, Loom…; Twitch and Instagram offer none), plus YouTube's auto-generated captions in your system languages and English; the captions button only appears when the video has some. When a video has subtitles in more than one language, the language next to the captions button (for example **EN**) opens a menu of them, named like *French* or *English (SDH)*; pick one to switch to it. Subtitles move up above the control bar while it is showing.
 
@@ -144,9 +163,15 @@ Controls, title bar and cursor fade out after 2 s of playback without mouse move
 - `Sources/Flick/VideoLayer.swift`: mpv render API on a `CAOpenGLLayer`.
 - `Sources/Flick/PlayerWindowController.swift`: window sizing, auto-hiding chrome, mouse and trackpad input.
 - `Sources/Flick/ControlsView.swift`: control bar, scrubber, labels.
-- `Sources/Flick/Subtitles.swift`: subtitle track list, preferred-language pick, yt-dlp caption languages.
+- `Sources/Flick/LibraryGrid.swift`: selection, clicks and keys in the library.
+- `Sources/Flick/PlayQueue.swift`, `QueuePlayback.swift`: playing several videos in a row, repeat.
+- `Sources/Flick/PlaybackTools.swift`: menu commands for chapters, audio tracks, sync, aspect ratio, window size and snapshots.
+- `Sources/Flick/SystemPlayback.swift`: media keys, Control Center, keeping the display awake.
+- `Sources/Flick/MediaTrack.swift`: audio and subtitle track list, names, preferred-language pick.
+- `Sources/Flick/Subtitles.swift`: subtitle files, yt-dlp caption languages.
 - `Sources/Flick/WebVideo.swift`: link parsing, yt-dlp routing, CloudFront cookie fix, Homebrew PATH for yt-dlp.
-- `Sources/Flick/App.swift`: app delegate, menus (all keyboard shortcuts live here), Sparkle updater, first-frame probe used by `make bench`, `FLICK_DRIVE_DIR` launch mode used by `scripts/drive.sh`.
+- `Sources/Flick/MainMenu.swift`: menus (all keyboard shortcuts live here).
+- `Sources/Flick/App.swift`: app delegate, Sparkle updater, first-frame probe used by `make bench`, `FLICK_DRIVE_DIR` launch mode used by `scripts/drive.sh`.
 - `scripts/bundle-libs.py`: copies libmpv and its Homebrew dependencies into the app.
 - `scripts/drive.sh`: muted background copy of the app for agents and manual checks; `scripts/window-id.swift` finds its window.
 - `scripts/release.sh`: zips the app, signs the appcast, builds the DMG, publishes the GitHub release and updates the Homebrew cask.

@@ -2,12 +2,12 @@ import Foundation
 import Testing
 @testable import Flick
 
-struct SubtitleTrackTests {
+struct MediaTrackTests {
     @Test func readsOnlySubtitleTracksFromMpvsTrackList() {
         let json = #"[{"id":1,"type":"video","selected":true},{"id":1,"type":"sub","lang":"de","selected":false},{"id":2,"type":"sub","lang":"en","selected":true}]"#
-        #expect(SubtitleTrack.tracks(inTrackList: json) == [
-            SubtitleTrack(id: 1, language: "de", isSelected: false),
-            SubtitleTrack(id: 2, language: "en", isSelected: true),
+        #expect(MediaTrack.tracks(.subtitle, inTrackList: json) == [
+            MediaTrack(id: 1, language: "de", isSelected: false),
+            MediaTrack(id: 2, language: "en", isSelected: true),
         ])
     }
 
@@ -21,23 +21,23 @@ struct SubtitleTrackTests {
         (nil, "Commentary", "Commentary"),
     ] as [(String?, String?, String)])
     func namesATrackByItsLanguageAndTitle(language: String?, title: String?, name: String) {
-        let track = SubtitleTrack(id: 3, language: language, title: title, isSelected: false)
+        let track = MediaTrack(id: 3, language: language, title: title, isSelected: false)
         #expect(track.name(in: Locale(identifier: "en_US")) == name)
     }
 
     @Test func shortNameIsTheLanguageCode() {
-        #expect(SubtitleTrack(id: 1, language: "pt-BR", isSelected: false).shortName == "PT")
-        #expect(SubtitleTrack(id: 1, language: nil, isSelected: false).shortName == "CC")
+        #expect(MediaTrack(id: 1, language: "pt-BR", isSelected: false).shortName == "PT")
+        #expect(MediaTrack(id: 1, language: nil, isSelected: false).shortName == "CC")
     }
 
     @Test func picksTheTrackInTheReadersLanguage() {
-        let tracks = [SubtitleTrack(id: 1, language: "de", isSelected: false), SubtitleTrack(id: 2, language: "eng", isSelected: false)]
-        #expect(SubtitleTrack.preferred(among: tracks, languages: ["en-GB", "de"])?.id == 2)
+        let tracks = [MediaTrack(id: 1, language: "de", isSelected: false), MediaTrack(id: 2, language: "eng", isSelected: false)]
+        #expect(MediaTrack.preferred(among: tracks, languages: ["en-GB", "de"])?.id == 2)
     }
 
     @Test func fallsBackToTheFirstTrackWhenNoLanguageMatches() {
-        let tracks = [SubtitleTrack(id: 1, language: "ar", isSelected: false), SubtitleTrack(id: 2, language: nil, isSelected: false)]
-        #expect(SubtitleTrack.preferred(among: tracks, languages: ["fr"])?.id == 1)
+        let tracks = [MediaTrack(id: 1, language: "ar", isSelected: false), MediaTrack(id: 2, language: nil, isSelected: false)]
+        #expect(MediaTrack.preferred(among: tracks, languages: ["fr"])?.id == 1)
     }
 
     @Test func addsTheSitesOwnSubtitlesThatYtdlLeftOut() throws {

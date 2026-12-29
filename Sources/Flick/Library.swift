@@ -82,10 +82,18 @@ final class Library {
         update(item, at: index)
     }
 
-    func remove(_ url: URL) {
-        let url = url.libraryKey
-        guard items.contains(where: { $0.url == url }) else { return }
-        change { $0.removeAll { $0.url == url } }
+    @discardableResult
+    func remove(_ urls: [URL]) -> [LibraryItem] {
+        let keys = Set(urls.map(\.libraryKey))
+        let removed = items.filter { keys.contains($0.url) }
+        guard !removed.isEmpty else { return [] }
+        change { $0.removeAll { keys.contains($0.url) } }
+        return removed
+    }
+
+    func restore(_ removed: [LibraryItem]) {
+        let present = Set(items.map(\.url))
+        change { $0 += removed.filter { !present.contains($0.url) } }
     }
 
     private func update(_ item: LibraryItem, at index: Int) {

@@ -30,23 +30,11 @@ struct LibraryViewTests {
         #expect(library.items.first?.url == loom)
     }
 
-    @Test func choosingATilePlaysIt() throws {
-        let library = try Library(file: temporaryDirectory().appending(path: "library.json"))
-        library.save(loom)
-        let view = LibraryView(library: library, thumbnails: Thumbnails())
-        var played: URL?
-        view.onPlay = { played = $0 }
-
-        view.collectionView(NSCollectionView(), didSelectItemsAt: [IndexPath(item: 0, section: 0)])
-
-        #expect(played == loom)
-    }
-
     @Test func pressingATileWithVoiceOverPlaysIt() throws {
         let library = try Library(file: temporaryDirectory().appending(path: "library.json"))
         library.save(loom)
         let view = LibraryView(library: library, thumbnails: Thumbnails())
-        var played: URL?
+        var played: [URL] = []
         view.onPlay = { played = $0 }
 
         let tile = try tile(at: 0, of: view)
@@ -54,7 +42,7 @@ struct LibraryViewTests {
         #expect(tile.accessibilityRole() == .button)
         #expect(tile.accessibilityLabel() == "loom.com")
         #expect(tile.accessibilityPerformPress())
-        #expect(played == loom)
+        #expect(played == [loom])
     }
 
     @Test func removesAnItemFromItsTileMenu() throws {

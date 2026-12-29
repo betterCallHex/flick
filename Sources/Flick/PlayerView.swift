@@ -106,12 +106,13 @@ final class PlayerView: NSView {
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        PlayerWindowController.playableURL(on: sender.draggingPasteboard) == nil ? [] : .copy
+        PlayerWindowController.playableURLs(on: sender.draggingPasteboard).isEmpty ? [] : .copy
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard let url = PlayerWindowController.playableURL(on: sender.draggingPasteboard) else { return false }
-        controller?.open(url)
+        let urls = PlayerWindowController.playableURLs(on: sender.draggingPasteboard)
+        guard !urls.isEmpty else { return false }
+        controller?.open(urls)
         return true
     }
 

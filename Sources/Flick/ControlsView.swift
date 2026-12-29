@@ -1,7 +1,11 @@
 import AppKit
 
 final class ControlsView: NSView {
+    static let compactWidth: CGFloat = 480
+
     var onTogglePause: (() -> Void)?
+    var onPlayPrevious: (() -> Void)?
+    var onPlayNext: (() -> Void)?
     var onToggleFullScreen: (() -> Void)?
     var onToggleSubtitles: (() -> Void)?
     var onScrub: ((_ fraction: Double, _ isFinished: Bool) -> Void)?
@@ -11,7 +15,11 @@ final class ControlsView: NSView {
     var isScrubbing: Bool { scrubber.isDragging }
 
     private let background = NSVisualEffectView()
+    private let row = NSStackView()
+    private let previousButton = ControlsView.makeButton()
     private let playButton = ControlsView.makeButton()
+    private let nextButton = ControlsView.makeButton()
+    let volumeControl = VolumeControl(muteButton: ControlsView.makeButton())
     private let subtitlesButton = ControlsView.makeButton()
     private let fullScreenButton = ControlsView.makeButton()
     private let subtitleMenu = ControlsView.makeMenu(label: "Subtitle language")
@@ -22,7 +30,7 @@ final class ControlsView: NSView {
     private let hoverBubble = PillLabel(fontSize: 11)
     private var duration = 0.0
     private var qualityChoice = QualityChoice()
-    private var subtitleTracks: [SubtitleTrack] = []
+    private var subtitleTracks: [MediaTrack] = []
     private var trackingArea: NSTrackingArea?
 
     override init(frame: NSRect) {
@@ -36,6 +44,12 @@ final class ControlsView: NSView {
         background.layer?.masksToBounds = true
         playButton.target = self
         playButton.action = #selector(playPressed)
+        previousButton.target = self
+        previousButton.action = #selector(previousPressed)
+        previousButton.image = Self.symbol("backward.end.fill", label: "Previous")
+        nextButton.target = self
+        nextButton.action = #selector(nextPressed)
+        nextButton.image = Self.symbol("forward.end.fill", label: "Next")
         subtitlesButton.target = self
         subtitlesButton.action = #selector(subtitlesPressed)
         fullScreenButton.target = self
@@ -44,6 +58,7 @@ final class ControlsView: NSView {
         scrubber.onHover = { [weak self] fraction in self?.showHoverTime(at: fraction) }
         hoverBubble.alphaValue = 0
         layoutContent()
+        show(PlayQueue())
         update(with: PlaybackState())
         setFullScreen(false)
     }
@@ -60,6 +75,7 @@ final class ControlsView: NSView {
         let remaining = max(state.duration.rounded(.down) - state.position.rounded(.down), 0)
         remainingLabel.stringValue = "-" + remaining.clockText
         scrubber.setProgress(state.progress)
+        volumeControl.update(volume: state.volume, isMuted: state.isMuted)
         showQualityChoice(QualityChoice(state))
         showSubtitleTracks(state.subtitles.tracks)
         subtitlesButton.isHidden = !state.subtitles.hasSubtitles
@@ -68,6 +84,19 @@ final class ControlsView: NSView {
             isShowing ? "captions.bubble.fill" : "captions.bubble",
             label: isShowing ? "Hide Subtitles" : "Show Subtitles"
         )
+    }
+
+    func show(_ queue: PlayQueue) {
+        previousButton.isHidden = !queue.hasSeveral
+        nextButton.isHidden = !queue.hasSeveral
+        row.setCustomSpacing(queue.hasSeveral ? 4 : 14, after: playButton)
+        previousButton.isEnabled = queue.previous != nil
+        nextButton.isEnabled = queue.next != nil
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        volumeControl.showsSlider = newSize.width >= Self.compactWidth
     }
 
     func setFullScreen(_ isFullScreen: Bool) {
@@ -97,6 +126,14 @@ final class ControlsView: NSView {
 
     @objc private func playPressed() {
         onTogglePause?()
+    }
+
+    @objc private func previousPressed() {
+        onPlayPrevious?()
+    }
+
+    @objc private func nextPressed() {
+        onPlayNext?()
     }
 
     @objc private func subtitlesPressed() {
@@ -132,7 +169,7 @@ final class ControlsView: NSView {
         onPickResolution?(item.representedObject as? Int)
     }
 
-    private func showSubtitleTracks(_ tracks: [SubtitleTrack]) {
+    private func showSubtitleTracks(_ tracks: [MediaTrack]) {
         guard tracks != subtitleTracks else { return }
         subtitleTracks = tracks
         subtitleMenu.isHidden = tracks.count < 2
@@ -153,13 +190,16 @@ final class ControlsView: NSView {
     }
 
     private func layoutContent() {
-        let row = NSStackView(
-            views: [playButton, elapsedLabel, scrubber, remainingLabel, subtitlesButton, subtitleMenu, qualityMenu, fullScreenButton]
-        )
+        let controls = [
+            previousButton, playButton, nextButton, elapsedLabel, scrubber, remainingLabel,
+            volumeControl, subtitlesButton, subtitleMenu, qualityMenu, fullScreenButton,
+        ]
+        row.setViews(controls, in: .leading)
         row.orientation = .horizontal
         row.spacing = 10
         row.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
-        row.setCustomSpacing(14, after: playButton)
+        row.setCustomSpacing(4, after: previousButton)
+        row.setCustomSpacing(14, after: nextButton)
         for subview in [background, row, hoverBubble] as [NSView] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             addSubview(subview)

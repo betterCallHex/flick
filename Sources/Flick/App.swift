@@ -28,7 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
-        NSApp.mainMenu = MainMenu.make()
+        NSApp.mainMenu = MainMenu.make { [weak self] in self?.controller }
         try? FileManager.default.removeItem(at: launch.phoneVideosDirectory)
         HomebrewTools.exposeToChildProcesses()
         UserDefaults.standard.register(defaults: [Self.volumeKey: 100.0, Self.subtitlesKey: true])
@@ -41,8 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard let url = urls.first else { return }
-        controller?.open(url)
+        controller?.open(urls)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -73,14 +72,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func openDocument(_ sender: Any?) {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = Self.playableContentTypes
-        panel.allowsMultipleSelection = false
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        controller?.open(url)
+        panel.allowsMultipleSelection = true
+        guard panel.runModal() == .OK else { return }
+        controller?.open(panel.urls)
     }
 
     @objc func openLocation(_ sender: Any?) {
         guard let url = LinkPrompt.ask(title: "Open a video link", button: "Play") else { return }
-        controller?.open(url)
+        controller?.open([url])
     }
 
     @objc func playFromPhone(_ sender: Any?) {
@@ -91,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func makePhoneWindow() -> PhoneWindowController {
         let phoneWindow = PhoneWindowController(destination: launch.phoneVideosDirectory)
-        phoneWindow.onLink = { [weak self] url in self?.controller?.open(url) }
+        phoneWindow.onLink = { [weak self] url in self?.controller?.open([url]) }
         phoneWindow.onUploadStarted = { [weak self] upload in
             self?.uploadStreams?.add(upload)
             self?.controller?.play(upload)
@@ -113,7 +112,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let videoLayer = try VideoLayer(mpv: mpv)
         self.player = player
         let library = Library(file: launch.libraryFile)
-        let controller = PlayerWindowController(player: player, library: library, videoLayer: videoLayer)
+        let controller = PlayerWindowController(
+            player: player,
+            library: library,
+            videoLayer: videoLayer,
+            snapshotsDirectory: launch.snapshotsDirectory,
+            mediaKeys: launch.isDriven ? nil : MediaKeys()
+        )
         self.controller = controller
         firstFrameProbe = FirstFrameProbe(environment: ProcessInfo.processInfo.environment)
         firstFrameProbe?.attach(to: videoLayer, controller: controller)
@@ -138,6 +143,7 @@ struct LaunchEnvironment {
 
     var watchLaterDirectory: URL { dataDirectory.appending(component: "watch_later") }
     var libraryFile: URL { dataDirectory.appending(component: "library.json") }
+    var snapshotsDirectory: URL { isDriven ? dataDirectory : .picturesDirectory }
     var phoneVideosDirectory: URL { (isDriven ? dataDirectory : .temporaryDirectory).appending(component: "From Phone") }
 }
 
@@ -192,115 +198,5 @@ final class FirstFrameProbe {
         let milliseconds = Int((visibleAt.timeIntervalSince1970 * 1000).rounded())
         try? String(milliseconds).write(toFile: path, atomically: true, encoding: .utf8)
         _exit(0)
-    }
-}
-
-enum MainMenu {
-    static func make() -> NSMenu {
-        let menu = NSMenu()
-        for submenu in [appMenu(), fileMenu(), editMenu(), playbackMenu(), audioMenu(), viewMenu(), windowMenu()] {
-            let holder = NSMenuItem()
-            holder.submenu = submenu
-            menu.addItem(holder)
-        }
-        return menu
-    }
-
-    private static func appMenu() -> NSMenu {
-        let menu = NSMenu(title: "Flick")
-        menu.addItem(item("About Flick", #selector(NSApplication.orderFrontStandardAboutPanel(_:))))
-        menu.addItem(item("Check for Updates…", #selector(AppDelegate.checkForUpdates(_:))))
-        menu.addItem(.separator())
-        menu.addItem(item("Hide Flick", #selector(NSApplication.hide(_:)), "h", [.command]))
-        menu.addItem(item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]))
-        menu.addItem(item("Show All", #selector(NSApplication.unhideAllApplications(_:))))
-        menu.addItem(.separator())
-        menu.addItem(item("Quit Flick", #selector(NSApplication.terminate(_:)), "q", [.command]))
-        return menu
-    }
-
-    private static func fileMenu() -> NSMenu {
-        let menu = NSMenu(title: "File")
-        menu.addItem(item("Open…", #selector(AppDelegate.openDocument(_:)), "o", [.command]))
-        menu.addItem(item("Open URL…", #selector(AppDelegate.openLocation(_:)), "o", [.command, .shift]))
-        menu.addItem(item("Play from Phone…", #selector(AppDelegate.playFromPhone(_:))))
-        menu.addItem(.separator())
-        menu.addItem(item("Show Library", #selector(PlayerWindowController.toggleLibrary(_:)), "l", [.command]))
-        menu.addItem(item("Add Files to Library…", #selector(PlayerWindowController.addFilesToLibrary(_:))))
-        menu.addItem(item("Add Link to Library…", #selector(PlayerWindowController.addLinkToLibrary(_:))))
-        menu.addItem(.separator())
-        menu.addItem(item("Close", #selector(NSWindow.performClose(_:)), "w", [.command]))
-        return menu
-    }
-
-    private static func editMenu() -> NSMenu {
-        let menu = NSMenu(title: "Edit")
-        menu.addItem(item("Cut", #selector(NSText.cut(_:)), "x", [.command]))
-        menu.addItem(item("Copy", #selector(NSText.copy(_:)), "c", [.command]))
-        menu.addItem(item("Paste", #selector(NSText.paste(_:)), "v", [.command]))
-        menu.addItem(item("Select All", #selector(NSText.selectAll(_:)), "a", [.command]))
-        return menu
-    }
-
-    private static func playbackMenu() -> NSMenu {
-        let menu = NSMenu(title: "Playback")
-        menu.addItem(item("Play / Pause", #selector(PlayerWindowController.togglePlayback(_:)), " "))
-        menu.addItem(.separator())
-        let seek = #selector(PlayerWindowController.seekBySeconds(_:))
-        menu.addItem(item("Forward 5 Seconds", seek, arrow(NSRightArrowFunctionKey), tag: 5))
-        menu.addItem(item("Back 5 Seconds", seek, arrow(NSLeftArrowFunctionKey), tag: -5))
-        menu.addItem(item("Forward 30 Seconds", seek, arrow(NSRightArrowFunctionKey), [.shift], tag: 30))
-        menu.addItem(item("Back 30 Seconds", seek, arrow(NSLeftArrowFunctionKey), [.shift], tag: -30))
-        menu.addItem(item("Forward 1 Second", seek, arrow(NSRightArrowFunctionKey), [.option], tag: 1))
-        menu.addItem(item("Back 1 Second", seek, arrow(NSLeftArrowFunctionKey), [.option], tag: -1))
-        menu.addItem(.separator())
-        menu.addItem(item("Next Frame", #selector(PlayerWindowController.stepForward(_:)), "."))
-        menu.addItem(item("Previous Frame", #selector(PlayerWindowController.stepBackward(_:)), ","))
-        menu.addItem(.separator())
-        menu.addItem(item("Faster", #selector(PlayerWindowController.speedUp(_:)), "]"))
-        menu.addItem(item("Slower", #selector(PlayerWindowController.slowDown(_:)), "["))
-        menu.addItem(item("Normal Speed", #selector(PlayerWindowController.resetSpeed(_:)), "\\"))
-        return menu
-    }
-
-    private static func audioMenu() -> NSMenu {
-        let menu = NSMenu(title: "Audio")
-        let volume = #selector(PlayerWindowController.changeVolumeBySteps(_:))
-        menu.addItem(item("Volume Up", volume, arrow(NSUpArrowFunctionKey), tag: 5))
-        menu.addItem(item("Volume Down", volume, arrow(NSDownArrowFunctionKey), tag: -5))
-        menu.addItem(item("Mute", #selector(PlayerWindowController.toggleMute(_:)), "m"))
-        return menu
-    }
-
-    private static func viewMenu() -> NSMenu {
-        let menu = NSMenu(title: "View")
-        menu.addItem(item("Toggle Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f"))
-        menu.addItem(item("Subtitles", #selector(PlayerWindowController.toggleSubtitles(_:)), "c"))
-        return menu
-    }
-
-    private static func windowMenu() -> NSMenu {
-        let menu = NSMenu(title: "Window")
-        menu.addItem(item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m", [.command]))
-        menu.addItem(item("Zoom", #selector(NSWindow.performZoom(_:))))
-        NSApp.windowsMenu = menu
-        return menu
-    }
-
-    private static func item(
-        _ title: String,
-        _ action: Selector,
-        _ key: String = "",
-        _ modifiers: NSEvent.ModifierFlags = [],
-        tag: Int = 0
-    ) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
-        item.keyEquivalentModifierMask = modifiers
-        item.tag = tag
-        return item
-    }
-
-    private static func arrow(_ functionKey: Int) -> String {
-        String(Character(UnicodeScalar(functionKey)!))
     }
 }
