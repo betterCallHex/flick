@@ -29,7 +29,7 @@ struct PlaybackStateTests {
         var state = PlaybackState(url: first, title: "First", position: 30, duration: 60, volume: 40, isMuted: true)
         state.shape = VideoShape(width: 1280, height: 720, rotation: 90)
         state.quality = VideoQuality(resolutions: [1080, 720], maxResolution: 720)
-        state.subtitles = SubtitleState(tracks: [SubtitleTrack(id: 1, language: "en", isSelected: true)], isVisible: false)
+        state.subtitles = SubtitleState(tracks: [MediaTrack(id: 1, language: "en", isSelected: true)], isVisible: false)
 
         let next = state.startingNewFile(second)
 
@@ -109,11 +109,15 @@ final class HeadlessSession: @unchecked Sendable {
     @discardableResult
     func open(_ url: URL, timeout: Duration = .seconds(10)) async throws -> PlaybackState {
         perform { $0.open(url) }
-        return try await waitUntil(timeout: timeout) { $0.duration > 0 && $0.shape.size != nil && !$0.isLoading }
+        return try await waitUntil(timeout: timeout) { $0.url == url && $0.duration > 0 && $0.shape.size != nil && !$0.isLoading }
     }
 
     func perform(_ action: (Player) -> Void) {
         queue.sync { action(player) }
+    }
+
+    func saveSnapshot(to file: URL) async -> Bool {
+        await player.saveSnapshot(to: file)
     }
 
     @discardableResult
@@ -150,17 +154,20 @@ enum VideoFixture {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("flick-fixture-20s-\(size)-faststart.mp4")
         guard !FileManager.default.fileExists(atPath: url.path) else { return url }
         let partial = url.deletingLastPathComponent().appendingPathComponent("\(UUID().uuidString).mp4")
-        let ffmpeg = Process()
-        ffmpeg.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/ffmpeg")
-        ffmpeg.arguments = [
-            "-y", "-loglevel", "error",
+        try runFFmpeg([
             "-f", "lavfi", "-i", "testsrc2=size=\(size):rate=30:duration=20",
             "-c:v", "libx264", "-g", "30", "-pix_fmt", "yuv420p", "-movflags", "+faststart", partial.path,
-        ]
-        try ffmpeg.run()
-        ffmpeg.waitUntilExit()
+        ])
         try FileManager.default.moveItem(at: partial, to: url)
         return url
+    }
+
+    static func runFFmpeg(_ arguments: [String]) throws {
+        let ffmpeg = Process()
+        ffmpeg.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/ffmpeg")
+        ffmpeg.arguments = ["-y", "-loglevel", "error"] + arguments
+        try ffmpeg.run()
+        ffmpeg.waitUntilExit()
     }
 }
 

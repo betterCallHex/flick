@@ -5,6 +5,7 @@ extension PlayerWindowController {
 
     func showLibrary() {
         libraryView.isHidden = false
+        libraryView.takeFocus()
         chrome.controls.isHidden = true
         chrome.setVisible(true)
         guard hasFile else {
@@ -15,6 +16,11 @@ extension PlayerWindowController {
         }
         library.record(player.state)
         if !player.state.isPaused { player.togglePause() }
+    }
+
+    func hideLibrary() {
+        libraryView.isHidden = true
+        window?.makeFirstResponder(playerView)
     }
 
     func recordProgress() {
@@ -53,13 +59,13 @@ extension PlayerWindowController {
             libraryView.leadingAnchor.constraint(equalTo: playerView.leadingAnchor),
             libraryView.trailingAnchor.constraint(equalTo: playerView.trailingAnchor),
         ])
-        libraryView.onPlay = { [weak self] url in self?.open(url) }
+        libraryView.onPlay = { [weak self] urls in self?.open(urls) }
         libraryView.onAddFiles = { [weak self] in self?.addFilesToLibrary(nil) }
         libraryView.onAddLink = { [weak self] in self?.addLinkToLibrary(nil) }
     }
 
     func resumeFromLibrary() {
-        libraryView.isHidden = true
+        hideLibrary()
         chrome.controls.isHidden = player.state.isLoading
         if player.state.isPaused { player.togglePause() }
         revealChrome()

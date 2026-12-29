@@ -1,16 +1,17 @@
 import AppKit
 import QuickLookThumbnailing
 
-final class LibraryView: NSView, NSCollectionViewDataSource, NSCollectionViewDelegate {
+final class LibraryView: NSView, NSCollectionViewDataSource {
     static let itemSize = NSSize(width: 208, height: 172)
     static let headerHeight: CGFloat = 92
 
-    var onPlay: ((URL) -> Void)?
+    var onPlay: (([URL]) -> Void)?
     var onAddFiles: (() -> Void)?
     var onAddLink: (() -> Void)?
     private let library: Library
     private let thumbnails: Thumbnails
-    private let collectionView = NSCollectionView()
+    private var shownItems: [LibraryItem] = []
+    private let grid = LibraryGrid()
     private let scrollView = NSScrollView()
     private let header = NSStackView()
     private let emptyState = EmptyStateView()
@@ -33,7 +34,7 @@ final class LibraryView: NSView, NSCollectionViewDataSource, NSCollectionViewDel
         fatalError("LibraryView is created in code only")
     }
 
-    var isEmpty: Bool { library.items.isEmpty }
+    var isEmpty: Bool { shownItems.isEmpty }
 
     override func mouseDown(with event: NSEvent) {
         window?.performDrag(with: event)
@@ -46,15 +47,15 @@ final class LibraryView: NSView, NSCollectionViewDataSource, NSCollectionViewDel
     override func magnify(with event: NSEvent) {}
 
     func collectionView(_ collectionView: NSCollectionView, numberOfItemsInSection section: Int) -> Int {
-        library.items.count
+        shownItems.count
     }
 
     func collectionView(_ collectionView: NSCollectionView, itemForRepresentedObjectAt indexPath: IndexPath) -> NSCollectionViewItem {
         let cell = collectionView.makeItem(withIdentifier: LibraryCell.identifier, for: indexPath)
         guard let cell = cell as? LibraryCell else { return cell }
-        let item = library.items[indexPath.item]
-        cell.show(item, menu: menu(for: item))
-        cell.onPlay = { [weak self] in self?.onPlay?(item.url) }
+        let item = shownItems[indexPath.item]
+        cell.show(item, menu: { [weak self] in self?.menu(for: item) })
+        cell.onPlay = { [weak self] in self?.onPlay?([item.url]) }
         Task { @MainActor [thumbnails] in
             let image = await thumbnails.image(for: item, size: Self.itemSize)
             cell.showThumbnail(image, for: item.url)
@@ -62,23 +63,32 @@ final class LibraryView: NSView, NSCollectionViewDataSource, NSCollectionViewDel
         return cell
     }
 
-    func collectionView(_ collectionView: NSCollectionView, didSelectItemsAt indexPaths: Set<IndexPath>) {
-        collectionView.deselectItems(at: indexPaths)
-        guard let index = indexPaths.first?.item, library.items.indices.contains(index) else { return }
-        onPlay?(library.items[index].url)
+    func takeFocus() {
+        guard !isHidden else { return }
+        window?.makeFirstResponder(isEmpty ? superview : grid)
     }
 
     private func menu(for item: LibraryItem) -> NSMenu {
+        let selected = urls(at: grid.selectionIndexPaths)
+        let urls = selected.contains(item.url) ? selected : [item.url]
+        let files = urls.filter(\.isFileURL)
+        let links = urls.filter { !$0.isFileURL }
         let menu = NSMenu()
-        menu.addItem(menuItem("Play", #selector(playClicked(_:)), for: item))
-        if item.url.isFileURL {
-            menu.addItem(menuItem("Show in Finder", #selector(showClickedInFinder(_:)), for: item))
-        } else {
-            menu.addItem(menuItem("Copy Link", #selector(copyClickedLink(_:)), for: item))
+        menu.addItem(menuItem(urls.count == 1 ? "Play" : "Play \(urls.count) Items", #selector(playClicked(_:)), for: urls))
+        if !files.isEmpty {
+            menu.addItem(menuItem("Show in Finder", #selector(showClickedInFinder(_:)), for: files))
+        }
+        if !links.isEmpty {
+            menu.addItem(menuItem(links.count == 1 ? "Copy Link" : "Copy \(links.count) Links", #selector(copyClicked(_:)), for: links))
         }
         menu.addItem(.separator())
-        menu.addItem(menuItem("Remove from Library", #selector(removeClicked(_:)), for: item))
+        let removeTitle = urls.count == 1 ? "Remove from Library" : "Remove \(urls.count) Items from Library"
+        menu.addItem(menuItem(removeTitle, #selector(removeClicked(_:)), for: urls))
         return menu
+    }
+
+    private func urls(at indexPaths: Set<IndexPath>) -> [URL] {
+        indexPaths.map(\.item).sorted().filter(shownItems.indices.contains).map { shownItems[$0].url }
     }
 
     private func buildHeader() {
@@ -94,6 +104,9 @@ final class LibraryView: NSView, NSCollectionViewDataSource, NSCollectionViewDel
         header.orientation = .horizontal
         header.spacing = 8
         header.setViews([title, spacer, fromPhone, addLink, addFiles], in: .leading)
+        header.setClippingResistancePriority(.defaultLow, for: .horizontal)
+        header.setVisibilityPriority(.detachOnlyIfNecessary, for: addLink)
+        header.setVisibilityPriority(.detachOnlyIfNecessary - 1, for: fromPhone)
     }
 
     private func headerButton(_ title: String, symbol: String, action: Selector) -> NSButton {
@@ -110,13 +123,16 @@ final class LibraryView: NSView, NSCollectionViewDataSource, NSCollectionViewDel
         layout.minimumInteritemSpacing = 16
         layout.minimumLineSpacing = 20
         layout.sectionInset = NSEdgeInsets(top: 4, left: 24, bottom: 24, right: 24)
-        collectionView.collectionViewLayout = layout
-        collectionView.backgroundColors = [.clear]
-        collectionView.isSelectable = true
-        collectionView.dataSource = self
-        collectionView.delegate = self
-        collectionView.register(LibraryCell.self, forItemWithIdentifier: LibraryCell.identifier)
-        scrollView.documentView = collectionView
+        grid.collectionViewLayout = layout
+        grid.backgroundColors = [.clear]
+        grid.isSelectable = true
+        grid.allowsMultipleSelection = true
+        grid.dataSource = self
+        grid.register(LibraryCell.self, forItemWithIdentifier: LibraryCell.identifier)
+        grid.onPlay = { [weak self] indexPaths in self.map { $0.onPlay?($0.urls(at: indexPaths)) } }
+        grid.onRemove = { [weak self] indexPaths in self.map { $0.remove($0.urls(at: indexPaths)) } }
+        grid.onCopy = { [weak self] indexPaths in self.map { $0.copy($0.urls(at: indexPaths)) } }
+        scrollView.documentView = grid
         scrollView.drawsBackground = false
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
@@ -141,10 +157,15 @@ final class LibraryView: NSView, NSCollectionViewDataSource, NSCollectionViewDel
     }
 
     private func reload() {
+        let selected = Set(urls(at: grid.selectionIndexPaths))
+        shownItems = library.items
         header.isHidden = isEmpty
         scrollView.isHidden = isEmpty
         emptyState.isHidden = !isEmpty
-        collectionView.reloadData()
+        grid.reloadData()
+        let stillSelected = shownItems.indices.filter { selected.contains(shownItems[$0].url) }
+        grid.selectionIndexPaths = Set(stillSelected.map { IndexPath(item: $0, section: 0) })
+        takeFocus()
     }
 
     @objc private func addLinkPressed() {
@@ -155,32 +176,48 @@ final class LibraryView: NSView, NSCollectionViewDataSource, NSCollectionViewDel
         onAddFiles?()
     }
 
-    private func menuItem(_ title: String, _ action: Selector, for item: LibraryItem) -> NSMenuItem {
+    private func menuItem(_ title: String, _ action: Selector, for urls: [URL]) -> NSMenuItem {
         let menuItem = NSMenuItem(title: title, action: action, keyEquivalent: "")
         menuItem.target = self
-        menuItem.representedObject = item.url
+        menuItem.representedObject = urls
         return menuItem
     }
 
     @objc private func playClicked(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL else { return }
-        onPlay?(url)
+        guard let urls = sender.representedObject as? [URL] else { return }
+        onPlay?(urls)
     }
 
     @objc private func showClickedInFinder(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL else { return }
-        NSWorkspace.shared.activateFileViewerSelecting([url])
+        guard let urls = sender.representedObject as? [URL] else { return }
+        NSWorkspace.shared.activateFileViewerSelecting(urls)
     }
 
-    @objc private func copyClickedLink(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.writeObjects([url as NSURL])
+    @objc private func copyClicked(_ sender: NSMenuItem) {
+        guard let urls = sender.representedObject as? [URL] else { return }
+        copy(urls)
     }
 
     @objc private func removeClicked(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL else { return }
-        library.remove(url)
+        guard let urls = sender.representedObject as? [URL] else { return }
+        remove(urls)
+    }
+
+    private func copy(_ urls: [URL]) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.writeObjects(urls as [NSURL])
+    }
+
+    private func remove(_ urls: [URL]) {
+        let removed = library.remove(urls)
+        undoManager?.registerUndo(withTarget: self) { $0.restore(removed) }
+        undoManager?.setActionName("Remove from Library")
+    }
+
+    private func restore(_ items: [LibraryItem]) {
+        library.restore(items)
+        undoManager?.registerUndo(withTarget: self) { $0.remove(items.map(\.url)) }
+        undoManager?.setActionName("Remove from Library")
     }
 }
 
@@ -228,9 +265,22 @@ final class LibraryCell: NSCollectionViewItem {
         view = container
     }
 
-    func show(_ item: LibraryItem, menu: NSMenu) {
+    override var isSelected: Bool {
+        didSet { showSelection() }
+    }
+
+    override var highlightState: NSCollectionViewItem.HighlightState {
+        didSet { showSelection() }
+    }
+
+    private func showSelection() {
+        thumbnail.isRinged = highlightState == .forSelection || (isSelected && highlightState != .forDeselection)
+        tile.setAccessibilitySelected(isSelected)
+    }
+
+    func show(_ item: LibraryItem, menu: @escaping () -> NSMenu?) {
         shownURL = item.url
-        tile.menu = menu
+        tile.makeMenu = menu
         tile.setAccessibilityLabel(item.displayTitle)
         titleLabel.stringValue = item.displayTitle
         titleLabel.toolTip = item.displayTitle
@@ -250,6 +300,12 @@ final class LibraryCell: NSCollectionViewItem {
 
 final class TileView: NSView {
     var onPress: (() -> Void)?
+    var makeMenu: (() -> NSMenu?)?
+
+    override var menu: NSMenu? {
+        get { makeMenu?() }
+        set { makeMenu = { newValue } }
+    }
 
     override func isAccessibilityElement() -> Bool { true }
 
@@ -304,6 +360,13 @@ final class ThumbnailView: NSView {
         didSet {
             imageLayer.contents = image
             placeholder.isHidden = image != nil
+        }
+    }
+
+    var isRinged = false {
+        didSet {
+            layer?.borderColor = NSColor.controlAccentColor.cgColor
+            layer?.borderWidth = isRinged ? 3 : 0
         }
     }
 

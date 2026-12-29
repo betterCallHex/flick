@@ -120,7 +120,7 @@ struct LibraryTests {
     @Test func ignoresPlaybackOfSomethingRemovedFromTheLibrary() throws {
         let library = try Library(file: temporaryDirectory().appending(path: "library.json"))
         library.notePlayed(youtube)
-        library.remove(youtube)
+        library.remove([youtube])
 
         library.record(PlaybackState(url: youtube, title: "Big Buck Bunny", position: 30, duration: 600))
 
@@ -162,7 +162,7 @@ struct LibraryTests {
 
         library.save(loom)
         library.notePlayed(loom)
-        library.remove(loom)
+        library.remove([loom])
 
         #expect(changes == 3)
     }
