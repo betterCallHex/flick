@@ -35,7 +35,7 @@ xattr -dr com.apple.quarantine /Applications/Flick.app && open /Applications/Fli
 
 Everything you play, whether a file or a YouTube, Loom or other link, goes into the library with its title, thumbnail and how far you got. Open Flick without a video to see it, or press ⌘L while watching (⌘L or Esc takes you back). **Add Link…** and **Add Files…** save things to watch later without playing them. Right-click an item to remove it, copy its link or show the file in Finder.
 
-Click an item to play it. To select items instead, press ⌘A for all of them, ⌘-click or ⇧-click, use the arrow keys, or drag a box around them. Then Return plays the selection one after another, Delete removes it (⌘Z brings it back), ⌘C copies its links or files, and Esc clears it. The right-click menu acts on the whole selection.
+Double-click an item to play it. Click to select one, ⌘-click or ⇧-click for more, press ⌘A for all of them, use the arrow keys, or drag a box around them. Then Return plays the selection one after another, Delete removes it (⌘Z brings it back), ⌘C copies its links or files, and Esc clears it. The right-click menu acts on the whole selection.
 
 <img src="docs/library-selection.png" width="540" alt="Library with two of three items selected">
 

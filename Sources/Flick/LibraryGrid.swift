@@ -4,20 +4,11 @@ final class LibraryGrid: NSCollectionView {
     var onPlay: ((Set<IndexPath>) -> Void)?
     var onRemove: ((Set<IndexPath>) -> Void)?
     var onCopy: ((Set<IndexPath>) -> Void)?
-    private var pressedItem: IndexPath?
 
     override func mouseDown(with event: NSEvent) {
         let changesSelection = !event.modifierFlags.isDisjoint(with: [.command, .shift])
-        guard !changesSelection, let item = item(under: event) else { return super.mouseDown(with: event) }
-        window?.makeFirstResponder(self)
-        pressedItem = item
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        guard let pressedItem else { return super.mouseUp(with: event) }
-        self.pressedItem = nil
-        guard item(under: event) == pressedItem else { return }
-        onPlay?([pressedItem])
+        guard event.clickCount == 2, !changesSelection, let item = item(under: event) else { return super.mouseDown(with: event) }
+        onPlay?([item])
     }
 
     override func keyDown(with event: NSEvent) {

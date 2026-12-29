@@ -37,10 +37,10 @@ struct LibrarySelectionTests {
         }
     }
 
-    @Test func clickingAnItemPlaysIt() throws {
+    @Test func doubleClickingAnItemPlaysIt() throws {
         let window = try LibraryWindow(itemCount: 3)
 
-        window.click(item: 1)
+        window.doubleClick(item: 1)
 
         #expect(window.played == [[window.library.items[1].url]])
     }
@@ -169,7 +169,7 @@ final class LibraryWindow {
         grid.selectionIndexPaths = Set(items.map { IndexPath(item: $0, section: 0) })
     }
 
-    func click(item: Int) {
+    func doubleClick(item: Int) {
         let tile = grid.item(at: item)!.view
         let point = tile.convert(NSPoint(x: tile.bounds.midX, y: tile.bounds.midY), to: nil)
         tile.mouseDown(with: mouseEvent(.leftMouseDown, at: point))
@@ -188,7 +188,7 @@ final class LibraryWindow {
     private func mouseEvent(_ type: NSEvent.EventType, at point: NSPoint) -> NSEvent {
         NSEvent.mouseEvent(
             with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 2, pressure: 1
         )!
     }
 
